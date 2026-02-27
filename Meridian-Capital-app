@@ -1,0 +1,801 @@
+import { useState, useEffect } from "react";
+
+const COLORS = {
+  bg: "#0A0D12",
+  surface: "#111418",
+  card: "#161B22",
+  border: "#1E2530",
+  gold: "#C9A84C",
+  goldLight: "#E8C870",
+  goldDim: "#8B6E2E",
+  text: "#F0EDE6",
+  textMuted: "#8A8F98",
+  textDim: "#4A5060",
+  green: "#2ECC71",
+  greenDim: "#1A6B3C",
+  red: "#E74C3C",
+  blue: "#3B9EFF",
+};
+
+const mockOpportunities = [
+  {
+    id: 1,
+    title: "Napa Valley Estate",
+    property_city: "Napa",
+    property_state: "CA",
+    property_type: "Single Family Residential",
+    loan_amount_total: 850000,
+    minimum_investment: 25000,
+    interest_rate: 10.5,
+    loan_term_months: 12,
+    loan_position: "1st",
+    status: "active",
+    funded_amount: 637500,
+    description: "First trust deed on a luxury single family estate in the heart of Napa Valley wine country. Property valued at $1.4M with strong LTV ratio.",
+    images: ["🏡"],
+    created_at: "2025-02-10",
+  },
+  {
+    id: 2,
+    title: "San Jose Mixed-Use",
+    property_city: "San Jose",
+    property_state: "CA",
+    property_type: "Mixed Use",
+    loan_amount_total: 1200000,
+    minimum_investment: 50000,
+    interest_rate: 11.0,
+    loan_term_months: 18,
+    loan_position: "1st",
+    status: "active",
+    funded_amount: 300000,
+    description: "Commercial mixed-use property in downtown San Jose. Ground floor retail with residential units above. Strong rental income history.",
+    images: ["🏢"],
+    created_at: "2025-02-18",
+  },
+  {
+    id: 3,
+    title: "Scottsdale Luxury Condo",
+    property_city: "Scottsdale",
+    property_state: "AZ",
+    property_type: "Condominium",
+    loan_amount_total: 420000,
+    minimum_investment: 10000,
+    interest_rate: 9.75,
+    loan_term_months: 9,
+    loan_position: "2nd",
+    status: "active",
+    funded_amount: 420000,
+    description: "Second position trust deed on a luxury condominium in North Scottsdale. Strong borrower with excellent credit history.",
+    images: ["🌴"],
+    created_at: "2025-01-28",
+  },
+  {
+    id: 4,
+    title: "Portland Multi-Family",
+    property_city: "Portland",
+    property_state: "OR",
+    property_type: "Multi-Family",
+    loan_amount_total: 650000,
+    minimum_investment: 25000,
+    interest_rate: 10.25,
+    loan_term_months: 24,
+    loan_position: "1st",
+    status: "funded",
+    funded_amount: 650000,
+    description: "8-unit apartment building in NW Portland. Fully occupied with long-term tenants.",
+    images: ["🏘️"],
+    created_at: "2025-01-15",
+  },
+];
+
+const mockPortfolio = [
+  { id: 1, title: "Napa Valley Estate", invested: 50000, rate: 10.5, status: "active", months_remaining: 10 },
+  { id: 4, title: "Portland Multi-Family", invested: 25000, rate: 10.25, status: "active", months_remaining: 22 },
+];
+
+const mockCommitments = [
+  { id: 1, investor: "Sarah Chen", opportunity: "Napa Valley Estate", amount: 75000, status: "approved", date: "Feb 12" },
+  { id: 2, investor: "Marcus Williams", opportunity: "San Jose Mixed-Use", amount: 100000, status: "submitted", date: "Feb 19" },
+  { id: 3, investor: "Jennifer Park", opportunity: "San Jose Mixed-Use", amount: 50000, status: "submitted", date: "Feb 20" },
+  { id: 4, investor: "Robert Torres", opportunity: "Napa Valley Estate", amount: 50000, status: "approved", date: "Feb 14" },
+  { id: 5, investor: "Lisa Nguyen", opportunity: "Scottsdale Luxury Condo", amount: 25000, status: "funded", date: "Feb 05" },
+];
+
+const fmt = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 }).format(n);
+const pct = (funded, total) => Math.round((funded / total) * 100);
+
+// ── Shared Components ──────────────────────────────────────────
+
+function StatusBadge({ status }) {
+  const map = {
+    active: { bg: "#0D3320", color: "#2ECC71", label: "Active" },
+    funded: { bg: "#1A1A2E", color: "#C9A84C", label: "Fully Funded" },
+    closed: { bg: "#1E1E1E", color: "#8A8F98", label: "Closed" },
+    draft: { bg: "#1A1A2E", color: "#3B9EFF", label: "Draft" },
+    submitted: { bg: "#1A2535", color: "#3B9EFF", label: "Pending" },
+    approved: { bg: "#0D3320", color: "#2ECC71", label: "Approved" },
+    rejected: { bg: "#2D1210", color: "#E74C3C", label: "Rejected" },
+  };
+  const s = map[status] || map.active;
+  return (
+    <span style={{ background: s.bg, color: s.color, padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>
+      {s.label}
+    </span>
+  );
+}
+
+function FundingBar({ funded, total }) {
+  const p = pct(funded, total);
+  const color = p >= 100 ? COLORS.goldLight : p > 60 ? COLORS.green : COLORS.blue;
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+        <span style={{ color: COLORS.textMuted, fontSize: 12 }}>{fmt(funded)} raised</span>
+        <span style={{ color, fontWeight: 700, fontSize: 12 }}>{p}%</span>
+      </div>
+      <div style={{ background: COLORS.border, borderRadius: 4, height: 6, overflow: "hidden" }}>
+        <div style={{ width: `${Math.min(p, 100)}%`, height: "100%", background: `linear-gradient(90deg, ${color}88, ${color})`, borderRadius: 4, transition: "width 0.8s ease" }} />
+      </div>
+    </div>
+  );
+}
+
+// ── INVESTOR APP ──────────────────────────────────────────
+
+function InvestorApp() {
+  const [tab, setTab] = useState("browse");
+  const [selectedOpp, setSelectedOpp] = useState(null);
+  const [investing, setInvesting] = useState(false);
+  const [investAmount, setInvestAmount] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [notifications, setNotifications] = useState([
+    { id: 1, type: "new_opportunity", title: "New Deal Available", message: "San Jose Mixed-Use — 11.0% annual return", time: "2h ago", read: false },
+    { id: 2, type: "investment_update", title: "Investment Approved", message: "Your $50,000 in Napa Valley Estate has been approved", time: "3d ago", read: false },
+    { id: 3, type: "admin_message", title: "Market Update", message: "Q1 trust deed performance report now available", time: "1w ago", read: true },
+  ]);
+
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  if (selectedOpp && !investing) {
+    return <OpportunityDetail opp={selectedOpp} onBack={() => setSelectedOpp(null)} onInvest={() => setInvesting(true)} />;
+  }
+  if (investing) {
+    return <InvestFlow opp={selectedOpp} amount={investAmount} setAmount={setInvestAmount} submitted={submitted} onSubmit={() => setSubmitted(true)} onBack={() => { setInvesting(false); setSubmitted(false); setInvestAmount(""); setSelectedOpp(null); }} />;
+  }
+
+  return (
+    <div style={{ background: COLORS.bg, minHeight: "100vh", color: COLORS.text, fontFamily: "'Georgia', serif", maxWidth: 430, margin: "0 auto", position: "relative", paddingBottom: 80 }}>
+      {/* Header */}
+      <div style={{ padding: "52px 24px 20px", background: `linear-gradient(180deg, ${COLORS.surface} 0%, ${COLORS.bg} 100%)` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 3, textTransform: "uppercase", marginBottom: 4 }}>Meridian Capital</div>
+            <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.5 }}>
+              {tab === "browse" && "Opportunities"}
+              {tab === "portfolio" && "My Portfolio"}
+              {tab === "notifications" && "Notifications"}
+            </div>
+          </div>
+          <div style={{ width: 42, height: 42, borderRadius: "50%", background: `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>
+            JD
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div style={{ padding: "0 20px" }}>
+        {tab === "browse" && <BrowseTab onSelect={setSelectedOpp} />}
+        {tab === "portfolio" && <PortfolioTab />}
+        {tab === "notifications" && <NotificationsTab items={notifications} onRead={(id) => setNotifications(prev => prev.map(n => n.id === id ? {...n, read: true} : n))} />}
+      </div>
+
+      {/* Bottom Nav */}
+      <div style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 430, background: COLORS.surface, borderTop: `1px solid ${COLORS.border}`, display: "flex", padding: "12px 0 20px" }}>
+        {[
+          { id: "browse", icon: "◈", label: "Deals" },
+          { id: "portfolio", icon: "◉", label: "Portfolio" },
+          { id: "notifications", icon: "◎", label: "Alerts", badge: unreadCount },
+        ].map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{ flex: 1, background: "none", border: "none", color: tab === t.id ? COLORS.gold : COLORS.textDim, cursor: "pointer", padding: 0 }}>
+            <div style={{ position: "relative", display: "inline-block" }}>
+              <div style={{ fontSize: 20 }}>{t.icon}</div>
+              {t.badge > 0 && <span style={{ position: "absolute", top: -4, right: -8, background: COLORS.red, color: "#fff", fontSize: 9, fontWeight: 800, borderRadius: 10, padding: "1px 4px" }}>{t.badge}</span>}
+            </div>
+            <div style={{ fontSize: 10, marginTop: 2, letterSpacing: 0.5, fontFamily: "system-ui" }}>{t.label}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BrowseTab({ onSelect }) {
+  const active = mockOpportunities.filter(o => o.status === "active");
+  const funded = mockOpportunities.filter(o => o.status === "funded");
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
+        {[
+          { label: "Avg Return", value: "10.5%", sub: "Annual" },
+          { label: "Active Deals", value: active.length, sub: "Available" },
+        ].map((s, i) => (
+          <div key={i} style={{ flex: 1, background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: "14px 16px" }}>
+            <div style={{ fontSize: 11, color: COLORS.textMuted, letterSpacing: 0.5 }}>{s.label}</div>
+            <div style={{ fontSize: 24, fontWeight: 700, color: COLORS.goldLight, lineHeight: 1.2 }}>{s.value}</div>
+            <div style={{ fontSize: 11, color: COLORS.textDim }}>{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 2, textTransform: "uppercase", marginBottom: 14 }}>Active Offerings</div>
+      {active.map(o => <DealCard key={o.id} opp={o} onSelect={onSelect} />)}
+
+      {funded.length > 0 && <>
+        <div style={{ fontSize: 11, color: COLORS.textDim, letterSpacing: 2, textTransform: "uppercase", margin: "24px 0 14px" }}>Fully Funded</div>
+        {funded.map(o => <DealCard key={o.id} opp={o} onSelect={onSelect} dimmed />)}
+      </>}
+    </div>
+  );
+}
+
+function DealCard({ opp, onSelect, dimmed }) {
+  return (
+    <div onClick={() => onSelect(opp)} style={{ background: COLORS.card, border: `1px solid ${dimmed ? COLORS.border : COLORS.border}`, borderRadius: 20, padding: 20, marginBottom: 14, cursor: "pointer", opacity: dimmed ? 0.6 : 1, transition: "transform 0.15s, box-shadow 0.15s" }}
+      onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = `0 8px 32px ${COLORS.gold}18`; }}
+      onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+        <div>
+          <div style={{ fontSize: 11, color: COLORS.goldDim, marginBottom: 2 }}>{opp.property_type} · {opp.loan_position} Position</div>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{opp.title}</div>
+          <div style={{ fontSize: 13, color: COLORS.textMuted }}>{opp.property_city}, {opp.property_state}</div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div style={{ fontSize: 22, fontWeight: 700, color: COLORS.goldLight }}>{opp.interest_rate}%</div>
+          <div style={{ fontSize: 11, color: COLORS.textMuted }}>per year</div>
+        </div>
+      </div>
+      <FundingBar funded={opp.funded_amount} total={opp.loan_amount_total} />
+      <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
+        <div style={{ flex: 1, background: COLORS.bg, borderRadius: 10, padding: "8px 12px" }}>
+          <div style={{ fontSize: 10, color: COLORS.textDim }}>Total Loan</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{fmt(opp.loan_amount_total)}</div>
+        </div>
+        <div style={{ flex: 1, background: COLORS.bg, borderRadius: 10, padding: "8px 12px" }}>
+          <div style={{ fontSize: 10, color: COLORS.textDim }}>Min. Invest</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{fmt(opp.minimum_investment)}</div>
+        </div>
+        <div style={{ flex: 1, background: COLORS.bg, borderRadius: 10, padding: "8px 12px" }}>
+          <div style={{ fontSize: 10, color: COLORS.textDim }}>Term</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{opp.loan_term_months}mo</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OpportunityDetail({ opp, onBack, onInvest }) {
+  const p = pct(opp.funded_amount, opp.loan_amount_total);
+  return (
+    <div style={{ background: COLORS.bg, minHeight: "100vh", color: COLORS.text, fontFamily: "'Georgia', serif", maxWidth: 430, margin: "0 auto" }}>
+      {/* Hero */}
+      <div style={{ background: `linear-gradient(135deg, #1A2535, #0F1620)`, height: 220, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 80, position: "relative" }}>
+        <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 50% 80%, ${COLORS.gold}22 0%, transparent 70%)` }} />
+        {opp.images[0]}
+        <button onClick={onBack} style={{ position: "absolute", top: 52, left: 20, background: `${COLORS.bg}CC`, border: "none", color: COLORS.text, width: 36, height: 36, borderRadius: "50%", cursor: "pointer", fontSize: 18 }}>←</button>
+        <div style={{ position: "absolute", top: 52, right: 20 }}><StatusBadge status={opp.status} /></div>
+      </div>
+
+      <div style={{ padding: "24px 24px 100px" }}>
+        <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 2, marginBottom: 4 }}>{opp.property_type} · {opp.loan_position} TD Position</div>
+        <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 4 }}>{opp.title}</div>
+        <div style={{ fontSize: 14, color: COLORS.textMuted, marginBottom: 20 }}>{opp.property_city}, {opp.property_state}</div>
+
+        {/* Key metrics */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
+          {[
+            { label: "Annual Return", value: `${opp.interest_rate}%`, highlight: true },
+            { label: "Loan Term", value: `${opp.loan_term_months} months` },
+            { label: "Total Offering", value: fmt(opp.loan_amount_total) },
+            { label: "Min Investment", value: fmt(opp.minimum_investment) },
+          ].map((m, i) => (
+            <div key={i} style={{ background: COLORS.card, border: `1px solid ${m.highlight ? COLORS.goldDim : COLORS.border}`, borderRadius: 14, padding: "14px 16px" }}>
+              <div style={{ fontSize: 10, color: COLORS.textMuted, marginBottom: 4, letterSpacing: 0.5 }}>{m.label}</div>
+              <div style={{ fontSize: m.highlight ? 24 : 16, fontWeight: 700, color: m.highlight ? COLORS.goldLight : COLORS.text }}>{m.value}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 18, marginBottom: 24 }}>
+          <div style={{ marginBottom: 16 }}><FundingBar funded={opp.funded_amount} total={opp.loan_amount_total} /></div>
+          <div style={{ fontSize: 13, color: COLORS.textMuted }}>{fmt(opp.loan_amount_total - opp.funded_amount)} remaining · {p}% funded</div>
+        </div>
+
+        <div style={{ fontSize: 14, lineHeight: 1.7, color: COLORS.textMuted, marginBottom: 24 }}>{opp.description}</div>
+
+        <button style={{ background: "none", border: `1px solid ${COLORS.border}`, color: COLORS.textMuted, borderRadius: 12, padding: "10px 16px", fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, marginBottom: 24 }}>
+          ⬆ Share this opportunity
+        </button>
+
+        {opp.status === "active" && (
+          <button onClick={onInvest} style={{ width: "100%", background: `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})`, border: "none", color: "#000", borderRadius: 16, padding: "16px", fontSize: 16, fontWeight: 700, cursor: "pointer", letterSpacing: 0.5 }}>
+            Invest Now
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InvestFlow({ opp, amount, setAmount, submitted, onSubmit, onBack }) {
+  const num = parseFloat(amount.replace(/,/g, "")) || 0;
+  const monthly = num > 0 ? ((num * opp.interest_rate / 100) / 12).toFixed(0) : 0;
+
+  if (submitted) {
+    return (
+      <div style={{ background: COLORS.bg, minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 32, fontFamily: "'Georgia', serif", color: COLORS.text, maxWidth: 430, margin: "0 auto" }}>
+        <div style={{ fontSize: 64, marginBottom: 24 }}>✓</div>
+        <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 8, textAlign: "center" }}>Request Submitted</div>
+        <div style={{ fontSize: 14, color: COLORS.textMuted, textAlign: "center", lineHeight: 1.7, marginBottom: 32 }}>
+          Your investment request of {fmt(num)} for {opp.title} has been submitted. Our team will review and confirm within 1–2 business days.
+        </div>
+        <button onClick={onBack} style={{ background: `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})`, border: "none", color: "#000", borderRadius: 16, padding: "14px 48px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+          Back to Deals
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ background: COLORS.bg, minHeight: "100vh", color: COLORS.text, fontFamily: "'Georgia', serif", maxWidth: 430, margin: "0 auto" }}>
+      <div style={{ padding: "52px 24px 24px", borderBottom: `1px solid ${COLORS.border}` }}>
+        <button onClick={onBack} style={{ background: "none", border: "none", color: COLORS.textMuted, cursor: "pointer", fontSize: 14, marginBottom: 16, padding: 0 }}>← Back</button>
+        <div style={{ fontSize: 20, fontWeight: 700 }}>Invest in {opp.title}</div>
+        <div style={{ fontSize: 13, color: COLORS.textMuted }}>{opp.interest_rate}% annually · {opp.loan_term_months} months</div>
+      </div>
+      <div style={{ padding: 24 }}>
+        <div style={{ fontSize: 11, color: COLORS.textDim, letterSpacing: 1, marginBottom: 10 }}>INVESTMENT AMOUNT</div>
+        <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: "20px 20px", marginBottom: 8, display: "flex", alignItems: "center" }}>
+          <span style={{ fontSize: 28, color: COLORS.goldDim, marginRight: 8 }}>$</span>
+          <input
+            value={amount}
+            onChange={e => setAmount(e.target.value)}
+            placeholder="0"
+            style={{ background: "none", border: "none", color: COLORS.text, fontSize: 32, fontWeight: 700, width: "100%", outline: "none", fontFamily: "'Georgia', serif" }}
+          />
+        </div>
+        <div style={{ fontSize: 12, color: COLORS.textDim, marginBottom: 28 }}>Minimum: {fmt(opp.minimum_investment)}</div>
+
+        {num >= opp.minimum_investment && (
+          <div style={{ background: COLORS.card, border: `1px solid ${COLORS.goldDim}`, borderRadius: 16, padding: 20, marginBottom: 24 }}>
+            <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 1, marginBottom: 14 }}>PROJECTED RETURNS</div>
+            {[
+              { label: "Monthly Interest", value: `~${fmt(monthly)}` },
+              { label: `Total (${opp.loan_term_months} months)`, value: fmt(num * opp.interest_rate / 100 / 12 * opp.loan_term_months) },
+              { label: "Principal Return", value: fmt(num) },
+            ].map((r, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: 10, fontSize: 14 }}>
+                <span style={{ color: COLORS.textMuted }}>{r.label}</span>
+                <span style={{ color: i === 1 ? COLORS.goldLight : COLORS.text, fontWeight: i === 1 ? 700 : 400 }}>{r.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ fontSize: 12, color: COLORS.textDim, lineHeight: 1.7, marginBottom: 24 }}>
+          By submitting, you acknowledge this is a request only. Investments are not guaranteed until confirmed by an administrator.
+        </div>
+
+        <button
+          onClick={onSubmit}
+          disabled={num < opp.minimum_investment}
+          style={{ width: "100%", background: num >= opp.minimum_investment ? `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})` : COLORS.border, border: "none", color: num >= opp.minimum_investment ? "#000" : COLORS.textDim, borderRadius: 16, padding: "16px", fontSize: 16, fontWeight: 700, cursor: num >= opp.minimum_investment ? "pointer" : "not-allowed" }}>
+          Submit Investment Request
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PortfolioTab() {
+  const total = mockPortfolio.reduce((a, i) => a + i.invested, 0);
+  const avgRate = mockPortfolio.reduce((a, i) => a + i.rate * i.invested, 0) / total;
+
+  return (
+    <div>
+      <div style={{ background: `linear-gradient(135deg, ${COLORS.goldDim}44, ${COLORS.card})`, border: `1px solid ${COLORS.goldDim}`, borderRadius: 20, padding: 24, marginBottom: 24 }}>
+        <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 2 }}>TOTAL INVESTED</div>
+        <div style={{ fontSize: 40, fontWeight: 700, color: COLORS.goldLight, lineHeight: 1.2 }}>{fmt(total)}</div>
+        <div style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 4 }}>Avg {avgRate.toFixed(2)}% annual return</div>
+      </div>
+      <div style={{ fontSize: 11, color: COLORS.textDim, letterSpacing: 2, marginBottom: 14 }}>ACTIVE POSITIONS</div>
+      {mockPortfolio.map(p => (
+        <div key={p.id} style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 18, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{p.title}</div>
+            <StatusBadge status={p.status} />
+          </div>
+          <div style={{ display: "flex", gap: 16 }}>
+            <div><div style={{ fontSize: 10, color: COLORS.textDim }}>Invested</div><div style={{ fontWeight: 700, color: COLORS.goldLight }}>{fmt(p.invested)}</div></div>
+            <div><div style={{ fontSize: 10, color: COLORS.textDim }}>Rate</div><div style={{ fontWeight: 700 }}>{p.rate}%</div></div>
+            <div><div style={{ fontSize: 10, color: COLORS.textDim }}>Remaining</div><div style={{ fontWeight: 700 }}>{p.months_remaining}mo</div></div>
+            <div><div style={{ fontSize: 10, color: COLORS.textDim }}>Monthly</div><div style={{ fontWeight: 700, color: COLORS.green }}>~{fmt(p.invested * p.rate / 100 / 12)}</div></div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function NotificationsTab({ items, onRead }) {
+  const icons = { new_opportunity: "◈", investment_update: "◉", admin_message: "◎" };
+  return (
+    <div>
+      {items.map(n => (
+        <div key={n.id} onClick={() => onRead(n.id)} style={{ background: n.read ? COLORS.card : `${COLORS.card}`, border: `1px solid ${n.read ? COLORS.border : COLORS.goldDim}44`, borderRadius: 16, padding: 16, marginBottom: 10, cursor: "pointer", opacity: n.read ? 0.6 : 1 }}>
+          <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+            <div style={{ color: COLORS.gold, fontSize: 18, marginTop: 2 }}>{icons[n.type]}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{n.title}</div>
+                {!n.read && <div style={{ width: 8, height: 8, borderRadius: "50%", background: COLORS.gold, marginTop: 4 }} />}
+              </div>
+              <div style={{ fontSize: 13, color: COLORS.textMuted, lineHeight: 1.5 }}>{n.message}</div>
+              <div style={{ fontSize: 11, color: COLORS.textDim, marginTop: 6 }}>{n.time}</div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── ADMIN PORTAL ──────────────────────────────────────────
+
+function AdminPortal() {
+  const [section, setSection] = useState("dashboard");
+  const [selectedOpp, setSelectedOpp] = useState(null);
+
+  return (
+    <div style={{ display: "flex", minHeight: "100vh", background: COLORS.bg, color: COLORS.text, fontFamily: "system-ui, sans-serif" }}>
+      {/* Sidebar */}
+      <div style={{ width: 220, background: COLORS.surface, borderRight: `1px solid ${COLORS.border}`, padding: "32px 0", display: "flex", flexDirection: "column" }}>
+        <div style={{ padding: "0 24px 32px", borderBottom: `1px solid ${COLORS.border}` }}>
+          <div style={{ fontSize: 10, color: COLORS.goldDim, letterSpacing: 3, marginBottom: 4 }}>MERIDIAN</div>
+          <div style={{ fontSize: 16, fontWeight: 700 }}>Admin Portal</div>
+        </div>
+        <div style={{ padding: "24px 0", flex: 1 }}>
+          {[
+            { id: "dashboard", icon: "▤", label: "Dashboard" },
+            { id: "opportunities", icon: "◈", label: "Opportunities" },
+            { id: "commitments", icon: "◉", label: "Commitments" },
+            { id: "investors", icon: "◎", label: "Investors" },
+          ].map(s => (
+            <button key={s.id} onClick={() => setSection(s.id)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 24px", background: section === s.id ? `${COLORS.gold}18` : "none", border: "none", borderLeft: section === s.id ? `2px solid ${COLORS.gold}` : "2px solid transparent", color: section === s.id ? COLORS.goldLight : COLORS.textMuted, cursor: "pointer", fontSize: 14, textAlign: "left" }}>
+              <span>{s.icon}</span> {s.label}
+            </button>
+          ))}
+        </div>
+        <div style={{ padding: "16px 24px", borderTop: `1px solid ${COLORS.border}` }}>
+          <div style={{ fontSize: 12, color: COLORS.textDim }}>Admin User</div>
+          <div style={{ fontSize: 13, color: COLORS.textMuted }}>Sarah Mitchell</div>
+        </div>
+      </div>
+
+      {/* Main */}
+      <div style={{ flex: 1, overflow: "auto" }}>
+        {section === "dashboard" && <AdminDashboard onNav={setSection} />}
+        {section === "opportunities" && <AdminOpportunities onSelect={o => { setSelectedOpp(o); setSection("opp-detail"); }} />}
+        {section === "opp-detail" && selectedOpp && <AdminOppDetail opp={selectedOpp} onBack={() => setSection("opportunities")} />}
+        {section === "commitments" && <AdminCommitments />}
+        {section === "investors" && <AdminInvestors />}
+      </div>
+    </div>
+  );
+}
+
+function AdminDashboard({ onNav }) {
+  const totalFunding = mockOpportunities.reduce((a, o) => a + o.funded_amount, 0);
+  const totalLoans = mockOpportunities.reduce((a, o) => a + o.loan_amount_total, 0);
+  const activeCount = mockOpportunities.filter(o => o.status === "active").length;
+  const pendingCommitments = mockCommitments.filter(c => c.status === "submitted").length;
+
+  return (
+    <div style={{ padding: 40 }}>
+      <div style={{ marginBottom: 32 }}>
+        <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 3, marginBottom: 4 }}>OVERVIEW</div>
+        <div style={{ fontSize: 28, fontWeight: 700 }}>Dashboard</div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 40 }}>
+        {[
+          { label: "Total Capital Deployed", value: fmt(totalFunding), sub: `of ${fmt(totalLoans)}`, color: COLORS.goldLight },
+          { label: "Active Offerings", value: activeCount, sub: "live deals", color: COLORS.green },
+          { label: "Pending Commitments", value: pendingCommitments, sub: "need review", color: COLORS.blue },
+          { label: "Total Investors", value: "47", sub: "registered", color: COLORS.text },
+        ].map((s, i) => (
+          <div key={i} style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: "20px 24px" }}>
+            <div style={{ fontSize: 11, color: COLORS.textMuted, marginBottom: 8 }}>{s.label}</div>
+            <div style={{ fontSize: 32, fontWeight: 700, color: s.color, lineHeight: 1 }}>{s.value}</div>
+            <div style={{ fontSize: 12, color: COLORS.textDim, marginTop: 4 }}>{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 24 }}>
+        <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 24 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 20 }}>Offering Performance</div>
+          {mockOpportunities.filter(o => o.status === "active" || o.status === "funded").map(o => (
+            <div key={o.id} style={{ marginBottom: 18 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 13, color: COLORS.text }}>{o.title}</span>
+                <span style={{ fontSize: 13, color: COLORS.textMuted }}>{fmt(o.funded_amount)} / {fmt(o.loan_amount_total)}</span>
+              </div>
+              <FundingBar funded={o.funded_amount} total={o.loan_amount_total} />
+            </div>
+          ))}
+        </div>
+        <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 24 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 20 }}>Recent Activity</div>
+          {mockCommitments.slice(0, 4).map(c => (
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, paddingBottom: 14, borderBottom: `1px solid ${COLORS.border}` }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{c.investor}</div>
+                <div style={{ fontSize: 11, color: COLORS.textMuted }}>{c.opportunity}</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.goldLight }}>{fmt(c.amount)}</div>
+                <StatusBadge status={c.status} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminOpportunities({ onSelect }) {
+  const [showCreate, setShowCreate] = useState(false);
+
+  return (
+    <div style={{ padding: 40 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 32 }}>
+        <div>
+          <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 3, marginBottom: 4 }}>MANAGE</div>
+          <div style={{ fontSize: 28, fontWeight: 700 }}>Opportunities</div>
+        </div>
+        <button onClick={() => setShowCreate(true)} style={{ background: `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})`, border: "none", color: "#000", borderRadius: 12, padding: "12px 24px", fontWeight: 700, cursor: "pointer", fontSize: 14 }}>
+          + New Offering
+        </button>
+      </div>
+
+      {showCreate && <CreateOpportunityForm onClose={() => setShowCreate(false)} />}
+
+      <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: "0 8px" }}>
+        <thead>
+          <tr style={{ fontSize: 11, color: COLORS.textDim, letterSpacing: 0.5 }}>
+            {["Offering", "Location", "Loan Amount", "Rate", "Term", "Funded", "Status", ""].map((h, i) => (
+              <th key={i} style={{ padding: "8px 16px", textAlign: "left", fontWeight: 500 }}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {mockOpportunities.map(o => (
+            <tr key={o.id} onClick={() => onSelect(o)} style={{ cursor: "pointer" }}
+              onMouseEnter={e => { Array.from(e.currentTarget.cells).forEach(c => c.style.background = COLORS.border); }}
+              onMouseLeave={e => { Array.from(e.currentTarget.cells).forEach(c => c.style.background = COLORS.card); }}>
+              {[
+                <div><div style={{ fontWeight: 600 }}>{o.title}</div><div style={{ fontSize: 11, color: COLORS.textMuted }}>{o.property_type}</div></div>,
+                `${o.property_city}, ${o.property_state}`,
+                fmt(o.loan_amount_total),
+                `${o.interest_rate}%`,
+                `${o.loan_term_months}mo`,
+                <div style={{ minWidth: 120 }}><FundingBar funded={o.funded_amount} total={o.loan_amount_total} /></div>,
+                <StatusBadge status={o.status} />,
+                <span style={{ color: COLORS.goldDim, fontSize: 18 }}>→</span>,
+              ].map((cell, ci) => (
+                <td key={ci} style={{ padding: "14px 16px", background: COLORS.card, fontSize: 13, ...(ci === 0 ? { borderRadius: "12px 0 0 12px" } : ci === 7 ? { borderRadius: "0 12px 12px 0" } : {}) }}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CreateOpportunityForm({ onClose }) {
+  return (
+    <div style={{ background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 20, padding: 32, marginBottom: 32 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
+        <div style={{ fontSize: 16, fontWeight: 700 }}>Create New Offering</div>
+        <button onClick={onClose} style={{ background: "none", border: "none", color: COLORS.textMuted, cursor: "pointer", fontSize: 20 }}>×</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+        {[
+          { label: "Title", placeholder: "e.g. Napa Valley Estate", span: 2 },
+          { label: "Property Type", placeholder: "e.g. Single Family" },
+          { label: "City", placeholder: "City" },
+          { label: "State", placeholder: "CA" },
+          { label: "Loan Amount", placeholder: "$850,000" },
+          { label: "Min Investment", placeholder: "$25,000" },
+          { label: "Interest Rate %", placeholder: "10.5" },
+          { label: "Term (months)", placeholder: "12" },
+          { label: "Loan Position", placeholder: "1st" },
+        ].map((f, i) => (
+          <div key={i} style={f.span ? { gridColumn: `span ${f.span}` } : {}}>
+            <div style={{ fontSize: 11, color: COLORS.textDim, marginBottom: 6 }}>{f.label.toUpperCase()}</div>
+            <input placeholder={f.placeholder} style={{ width: "100%", background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 10, padding: "10px 14px", color: COLORS.text, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
+          </div>
+        ))}
+        <div style={{ gridColumn: "span 3" }}>
+          <div style={{ fontSize: 11, color: COLORS.textDim, marginBottom: 6 }}>DESCRIPTION</div>
+          <textarea placeholder="Property description..." rows={3} style={{ width: "100%", background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 10, padding: "10px 14px", color: COLORS.text, fontSize: 13, outline: "none", resize: "vertical", boxSizing: "border-box" }} />
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
+        <button style={{ background: `linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold})`, border: "none", color: "#000", borderRadius: 10, padding: "12px 28px", fontWeight: 700, cursor: "pointer" }}>
+          Save as Draft
+        </button>
+        <button style={{ background: COLORS.green, border: "none", color: "#000", borderRadius: 10, padding: "12px 28px", fontWeight: 700, cursor: "pointer" }}>
+          Publish Live
+        </button>
+        <button onClick={onClose} style={{ background: "none", border: `1px solid ${COLORS.border}`, color: COLORS.textMuted, borderRadius: 10, padding: "12px 28px", cursor: "pointer" }}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AdminOppDetail({ opp, onBack }) {
+  const oppCommitments = mockCommitments.filter(c => c.opportunity === opp.title);
+  return (
+    <div style={{ padding: 40 }}>
+      <button onClick={onBack} style={{ background: "none", border: "none", color: COLORS.textMuted, cursor: "pointer", fontSize: 14, marginBottom: 24, padding: 0 }}>← Back to Opportunities</button>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 32 }}>
+        <div>
+          <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 2, marginBottom: 4 }}>{opp.property_type}</div>
+          <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 4 }}>{opp.title}</div>
+          <div style={{ color: COLORS.textMuted }}>{opp.property_city}, {opp.property_state}</div>
+        </div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, color: COLORS.text, borderRadius: 10, padding: "10px 20px", cursor: "pointer" }}>Edit</button>
+          <button style={{ background: COLORS.red, border: "none", color: "#fff", borderRadius: 10, padding: "10px 20px", cursor: "pointer" }}>Close Offering</button>
+        </div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+        <div>
+          <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 24, marginBottom: 20 }}>
+            <FundingBar funded={opp.funded_amount} total={opp.loan_amount_total} />
+            <div style={{ fontSize: 13, color: COLORS.textMuted, marginTop: 10 }}>{fmt(opp.funded_amount)} of {fmt(opp.loan_amount_total)} raised</div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            {[
+              { label: "Interest Rate", value: `${opp.interest_rate}%` },
+              { label: "Term", value: `${opp.loan_term_months}mo` },
+              { label: "Min Investment", value: fmt(opp.minimum_investment) },
+              { label: "Position", value: opp.loan_position },
+            ].map((m, i) => (
+              <div key={i} style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 12, padding: "12px 16px" }}>
+                <div style={{ fontSize: 11, color: COLORS.textDim }}>{m.label}</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{m.value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 24 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 16 }}>Investor Commitments ({oppCommitments.length})</div>
+          {oppCommitments.length === 0 ? <div style={{ color: COLORS.textDim }}>No commitments yet</div> : oppCommitments.map(c => (
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 14 }}>{c.investor}</div>
+                <div style={{ fontSize: 12, color: COLORS.textMuted }}>{c.date}</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ fontWeight: 700, color: COLORS.goldLight }}>{fmt(c.amount)}</div>
+                <StatusBadge status={c.status} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminCommitments() {
+  const [filter, setFilter] = useState("all");
+  const filtered = filter === "all" ? mockCommitments : mockCommitments.filter(c => c.status === filter);
+
+  return (
+    <div style={{ padding: 40 }}>
+      <div style={{ marginBottom: 32 }}>
+        <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 3, marginBottom: 4 }}>MANAGE</div>
+        <div style={{ fontSize: 28, fontWeight: 700 }}>Commitments</div>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 24 }}>
+        {["all", "submitted", "approved", "funded", "rejected"].map(f => (
+          <button key={f} onClick={() => setFilter(f)} style={{ background: filter === f ? COLORS.gold : COLORS.card, border: `1px solid ${filter === f ? COLORS.gold : COLORS.border}`, color: filter === f ? "#000" : COLORS.textMuted, borderRadius: 20, padding: "6px 16px", fontSize: 12, cursor: "pointer", textTransform: "capitalize", fontWeight: filter === f ? 700 : 400 }}>
+            {f}
+          </button>
+        ))}
+      </div>
+      <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden" }}>
+        {filtered.map((c, i) => (
+          <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 24px", borderBottom: i < filtered.length - 1 ? `1px solid ${COLORS.border}` : "none" }}>
+            <div style={{ flex: 2 }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{c.investor}</div>
+              <div style={{ fontSize: 12, color: COLORS.textMuted }}>{c.opportunity}</div>
+            </div>
+            <div style={{ flex: 1, fontWeight: 700, color: COLORS.goldLight }}>{fmt(c.amount)}</div>
+            <div style={{ flex: 1 }}><StatusBadge status={c.status} /></div>
+            <div style={{ fontSize: 12, color: COLORS.textDim, flex: 1, textAlign: "right" }}>{c.date}</div>
+            {c.status === "submitted" && (
+              <div style={{ display: "flex", gap: 8, marginLeft: 16 }}>
+                <button style={{ background: COLORS.green, border: "none", color: "#fff", borderRadius: 8, padding: "6px 14px", fontSize: 12, cursor: "pointer" }}>Approve</button>
+                <button style={{ background: COLORS.red, border: "none", color: "#fff", borderRadius: 8, padding: "6px 14px", fontSize: 12, cursor: "pointer" }}>Reject</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AdminInvestors() {
+  const investors = [
+    { name: "Sarah Chen", email: "sarah@email.com", invested: 75000, deals: 2, joined: "Jan 2025" },
+    { name: "Marcus Williams", email: "marcus@email.com", invested: 100000, deals: 1, joined: "Feb 2025" },
+    { name: "Jennifer Park", email: "jen@email.com", invested: 50000, deals: 1, joined: "Feb 2025" },
+    { name: "Robert Torres", email: "robert@email.com", invested: 125000, deals: 3, joined: "Dec 2024" },
+    { name: "Lisa Nguyen", email: "lisa@email.com", invested: 200000, deals: 4, joined: "Sep 2024" },
+  ];
+  return (
+    <div style={{ padding: 40 }}>
+      <div style={{ marginBottom: 32 }}>
+        <div style={{ fontSize: 11, color: COLORS.goldDim, letterSpacing: 3, marginBottom: 4 }}>COMMUNITY</div>
+        <div style={{ fontSize: 28, fontWeight: 700 }}>Investors</div>
+      </div>
+      <div style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", padding: "12px 24px", borderBottom: `1px solid ${COLORS.border}`, fontSize: 11, color: COLORS.textDim, letterSpacing: 0.5 }}>
+          {["Name", "Email", "Total Invested", "Active Deals", "Joined"].map(h => <div key={h}>{h}</div>)}
+        </div>
+        {investors.map((inv, i) => (
+          <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr", padding: "16px 24px", borderBottom: i < investors.length - 1 ? `1px solid ${COLORS.border}` : "none", fontSize: 13 }}>
+            <div style={{ fontWeight: 600 }}>{inv.name}</div>
+            <div style={{ color: COLORS.textMuted }}>{inv.email}</div>
+            <div style={{ fontWeight: 700, color: COLORS.goldLight }}>{fmt(inv.invested)}</div>
+            <div>{inv.deals}</div>
+            <div style={{ color: COLORS.textMuted }}>{inv.joined}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── ROOT ──────────────────────────────────────────
+
+export default function App() {
+  const [mode, setMode] = useState("investor");
+
+  return (
+    <div style={{ background: COLORS.bg, minHeight: "100vh" }}>
+      {/* Mode Toggle */}
+      <div style={{ position: "fixed", top: 16, right: 16, zIndex: 1000, background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 12, padding: 4, display: "flex", gap: 4 }}>
+        {["investor", "admin"].map(m => (
+          <button key={m} onClick={() => setMode(m)} style={{ background: mode === m ? COLORS.gold : "none", border: "none", color: mode === m ? "#000" : COLORS.textMuted, borderRadius: 8, padding: "6px 14px", fontSize: 11, cursor: "pointer", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>
+            {m === "investor" ? "📱 Investor" : "🖥 Admin"}
+          </button>
+        ))}
+      </div>
+
+      {mode === "investor" ? <InvestorApp /> : <AdminPortal />}
+    </div>
+  );
+}
